@@ -1,0 +1,13 @@
+# Build artifacts & local caches
+IPAHelper.app/
+Build/.modulecache/
+Build/.dist_stage/
+Build/tmp/
+Build/__pycache__/
+Build/AppIcon.iconset/
+Build/dumptool.py
+Build/usbtool.py
+*.zip
+*.ipa
+*.tar
+.DS_Store
