@@ -982,6 +982,19 @@ final class NativeDumpTool {
                 let tail = (outLines.isEmpty ? errLines : outLines).suffix(3).joined(separator: "\n")
                 lastErr = (parsed["error"] as? String) ?? (tail.isEmpty ? "exit=\(r.code)" : tail)
             }
+
+            // 识别 Apple 机器同步/登录失效错误（AMD-Action:...:SM/SP 等）：立即中止无意义重试并重置坏掉的 anisette 缓存
+            let lowerErr = lastErr.lowercased()
+            if lowerErr.contains("amd-action:") || lowerErr.contains("authentication machine action")
+                || lowerErr.contains("password token is expired") || lowerErr.contains("sign-in required") {
+                resetIPAToolMachineState(clearAccount: true)
+                return ResultDict(
+                    ok: false,
+                    message: "Apple ID 登录/机器凭证已过期（\(String(lastErr.prefix(100)))），已自动重置本地缓存，请前往「设备与初始化」步骤 3 重新登录 Apple ID",
+                    data: ["authExpired": true]
+                )
+            }
+
             if attempt < 6 {
                 Thread.sleep(forTimeInterval: TimeInterval(min(2 * attempt, 10)))
             }
@@ -1086,13 +1099,29 @@ final class NativeDumpTool {
         return (false, "", "")
     }
 
+    /// 清理 macOS 钥匙串里过期的 anisette-v4 / kbsync-v1 及本地 cookies，解决 Apple 返回 AMD-Action:SM 死循环。
+    func resetIPAToolMachineState(clearAccount: Bool = false) {
+        let keys = clearAccount
+            ? ["anisette-v4", "kbsync-v1", "account"]
+            : ["anisette-v4", "kbsync-v1"]
+        for key in keys {
+            _ = runProcess(
+                executable: "/usr/bin/security",
+                arguments: ["delete-generic-password", "-s", "ipatool-auth.service", "-a", key],
+                timeoutSec: 10
+            )
+        }
+        let cookiesPath = NSString(string: "~/.ipatool/cookies").expandingTildeInPath
+        try? FileManager.default.removeItem(atPath: cookiesPath)
+    }
+
     func authLogout() -> (ok: Bool, message: String) {
         let ipatool = Self.ipatoolPath
-        guard FileManager.default.isExecutableFile(atPath: ipatool) else {
-            return (false, "未找到内置 ipatool")
+        if FileManager.default.isExecutableFile(atPath: ipatool) {
+            _ = runProcess(executable: ipatool, arguments: ["--non-interactive", "--format", "json", "auth", "logout"], timeoutSec: 15)
         }
-        let r = runProcess(executable: ipatool, arguments: ["--non-interactive", "--format", "json", "auth", "logout"], timeoutSec: 15)
-        return (r.code == 0, r.code == 0 ? "已退出 Apple ID" : "退出失败")
+        resetIPAToolMachineState(clearAccount: true)
+        return (true, "已退出 Apple ID 并清理机器凭证缓存")
     }
 
     // MARK: - 辅助

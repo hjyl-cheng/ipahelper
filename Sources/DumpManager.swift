@@ -205,8 +205,13 @@ final class DumpManager: ObservableObject {
             let dl = NativeDumpTool.shared.downloadEncryptedIPA(term: resolvedTarget, destDir: DumpPaths.outputDir, country: region)
             guard dl.ok, let encIPA = dl.data["ipa"] as? String else {
                 let msg = dl.message ?? "下载失败"
+                let authExpired = (dl.data["authExpired"] as? Bool) == true
                 await MainActor.run {
                     self.busy = false; self.phase = "待命"; self.lastMessage = msg
+                    if authExpired {
+                        self.ipatoolLoggedIn = false
+                        self.ipatoolEmail = ""
+                    }
                     log("✘ \(msg)", .error)
                 }
                 return
