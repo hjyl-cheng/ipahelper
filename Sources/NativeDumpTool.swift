@@ -983,14 +983,15 @@ final class NativeDumpTool {
                 lastErr = (parsed["error"] as? String) ?? (tail.isEmpty ? "exit=\(r.code)" : tail)
             }
 
-            // 识别 Apple 机器同步/登录失效错误（AMD-Action:...:SM/SP 等）：立即中止无意义重试并重置坏掉的 anisette 缓存
+            // 识别 Apple 机器同步/登录失效或未置备错误：立即中止无意义重试并重置坏掉的 anisette 缓存
             let lowerErr = lastErr.lowercased()
             if lowerErr.contains("amd-action:") || lowerErr.contains("authentication machine action")
-                || lowerErr.contains("password token is expired") || lowerErr.contains("sign-in required") {
+                || lowerErr.contains("password token is expired") || lowerErr.contains("sign-in required")
+                || lowerErr.contains("not provisioned") || lowerErr.contains("ipatool auth login") {
                 resetIPAToolMachineState(clearAccount: true)
                 return ResultDict(
                     ok: false,
-                    message: "Apple ID 登录/机器凭证已过期（\(String(lastErr.prefix(100)))），已自动重置本地缓存，请前往「设备与初始化」步骤 3 重新登录 Apple ID",
+                    message: "Apple ID 未登录或机器凭证已过期（\(String(lastErr.prefix(100)))），请前往「设备与初始化」步骤 3 点击「打开终端登录 Apple ID」重新登录",
                     data: ["authExpired": true]
                 )
             }
@@ -1081,9 +1082,22 @@ final class NativeDumpTool {
         return ResultDict(ok: false, message: "安装后服务仍未就绪（请确认手机为无根越狱且 SSH/sudo 密码正确）: \(detail)", data: [:])
     }
 
+    private func hasAnisetteProvisioned() -> Bool {
+        let r = runProcess(
+            executable: "/usr/bin/security",
+            arguments: ["find-generic-password", "-s", "ipatool-auth.service", "-a", "anisette-v4"],
+            timeoutSec: 5
+        )
+        return r.code == 0
+    }
+
     func authInfo() -> (loggedIn: Bool, email: String, name: String) {
         let ipatool = Self.ipatoolPath
         guard FileManager.default.isExecutableFile(atPath: ipatool) else {
+            return (false, "", "")
+        }
+        // 必须同时具备有效账号与 anisette-v4 机器置备状态，避免只剩旧 account 时误报已登录
+        guard hasAnisetteProvisioned() else {
             return (false, "", "")
         }
         let r = runProcess(executable: ipatool, arguments: ["--non-interactive", "--format", "json", "auth", "info"], timeoutSec: 15)

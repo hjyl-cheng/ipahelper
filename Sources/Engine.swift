@@ -163,6 +163,7 @@ final class Engine: ObservableObject {
         // 登录前清理旧的 anisette-v4 / kbsync-v1 与 cookies，强制重新置备机器凭证，避免 Apple 返回 action: SM 死循环
         let resetCmd = "/usr/bin/security delete-generic-password -s ipatool-auth.service -a anisette-v4 >/dev/null 2>&1 || true; "
             + "/usr/bin/security delete-generic-password -s ipatool-auth.service -a kbsync-v1 >/dev/null 2>&1 || true; "
+            + "/usr/bin/security delete-generic-password -s ipatool-auth.service -a account >/dev/null 2>&1 || true; "
             + "rm -f ~/.ipatool/cookies; "
         let cmd = "clear; echo '=== IPAHelper · 登录 App Store 账号（推荐美区 Apple ID）==='; "
             + "echo '正在重置旧机器凭证缓存，避免 Apple AMD-Action:SM 错误…'; "
